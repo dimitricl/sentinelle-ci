@@ -108,6 +108,9 @@ SEC005:tests/test_login.py
 - L'analyse est déclarée incomplète si les fichiers de dépendances d'un dossier ne donnent aucune version vérifiable.
 - Certains avis RustSec n'ont pas de gravité exploitable : ils s'affichent en `unknown`.
 - Les noms sont comparés mot par mot : un mot collé (`dbpassword`) ou au pluriel (`tokens`) n'est pas détecté.
+- Les résultats comptent une alerte par faille, et non par paquet : un paquet peut en avoir des dizaines.
+- « Analyse incomplète » s'évalue par dossier : une version vérifiée dans un dossier couvre ses autres
+  fichiers de dépendances, même non figés.
 - DOCK005 ne suit qu'un tube direct vers le shell (pas `curl … | tee f | sh`, ni un téléchargement puis une exécution).
 - La détection générique de secrets produit des faux positifs et des oublis.
 - Les Dockerfile sont analysés ligne par ligne, sans interpréter les variables ni les heredocs.
