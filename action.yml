@@ -1,0 +1,45 @@
+name: Sentinelle CI
+description: Détecte les secrets, les erreurs de Dockerfile et les dépendances vulnérables d'un dépôt.
+author: Dimitri Claverie
+branding:
+  icon: shield
+  color: blue
+inputs:
+  path:
+    description: Dossier à analyser, relatif à la racine du dépôt.
+    default: "."
+  fail-on:
+    description: "Gravité minimale qui fait échouer l'étape : low, medium, high, critical ou none."
+    default: "high"
+  fail-on-incomplete:
+    description: "Échoue (code 2) si l'analyse est incomplète, par exemple OSV injoignable."
+    default: "false"
+  ignore-file:
+    description: Fichier d'exclusions, relatif au dossier analysé (une ligne RULE_ID:chemin).
+    default: ".sentinelle-ignore"
+outputs:
+  findings-count:
+    description: Nombre de résultats (hors exclusions).
+    value: ${{ steps.run.outputs.findings-count }}
+  highest-severity:
+    description: Gravité la plus haute (none, unknown, low, medium, high, critical).
+    value: ${{ steps.run.outputs.highest-severity }}
+  incomplete:
+    description: '"true" si l''analyse est incomplète.'
+    value: ${{ steps.run.outputs.incomplete }}
+  report-path:
+    description: Chemin du rapport JSON sentinelle-report.json.
+    value: ${{ steps.run.outputs.report-path }}
+runs:
+  using: composite
+  steps:
+    - id: run
+      shell: bash
+      env:
+        SENTINELLE_PATH: ${{ inputs.path }}
+        SENTINELLE_FAIL_ON: ${{ inputs.fail-on }}
+        SENTINELLE_FAIL_ON_INCOMPLETE: ${{ inputs.fail-on-incomplete }}
+        SENTINELLE_IGNORE_FILE: ${{ inputs.ignore-file }}
+        PYTHONPATH: ${{ github.action_path }}
+      # -P: do not put the analysed repository on sys.path (it is untrusted data)
+      run: python3 -P -B -m sentinelle

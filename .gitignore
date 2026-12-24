@@ -1,0 +1,4 @@
+__pycache__/
+*.pyc
+sentinelle-report.json
+.DS_Store
