@@ -1,0 +1,99 @@
+# sentinelle-ci
+
+GitHub Action qui analyse un dépôt et signale les **secrets**, les **erreurs de Dockerfile**
+et les **dépendances vulnérables**. Python standard uniquement, aucun code du dépôt analysé n'est exécuté.
+
+C'est un garde-fou simple, **pas un remplaçant de Gitleaks ou Trivy**.
+
+## Utilisation
+
+Créez `.github/workflows/sentinelle.yml` :
+
+```yaml
+name: sentinelle
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dimitricl/sentinelle-ci@v1
+        with:
+          fail-on: high
+```
+
+<!-- Emplacement pour une capture : résumé du job (docs/capture.png) -->
+
+## Entrées
+
+| Entrée | Défaut | Rôle |
+|---|---|---|
+| `path` | `.` | Dossier à analyser, à l'intérieur du dépôt |
+| `fail-on` | `high` | `low`, `medium`, `high`, `critical` ou `none` |
+| `fail-on-incomplete` | `false` | `true` : échec (code 2) si l'analyse est incomplète |
+| `ignore-file` | `.sentinelle-ignore` | Fichier d'exclusions, relatif à `path` |
+
+## Sorties
+
+| Sortie | Contenu |
+|---|---|
+| `findings-count` | Nombre de résultats, hors exclusions |
+| `highest-severity` | `none`, `unknown`, `low`, `medium`, `high` ou `critical` |
+| `incomplete` | `true` ou `false` |
+| `report-path` | Chemin de `sentinelle-report.json` |
+
+S'ajoutent des annotations sur les fichiers et un tableau dans le résumé du job.
+Codes de sortie : `0` OK, `1` seuil atteint, `2` erreur de configuration ou analyse incomplète
+avec `fail-on-incomplete: true`. Le rapport et les sorties sont écrits même en cas d'échec.
+
+## Règles
+
+| Règle | Gravité | Détection |
+|---|---|---|
+| SEC001 | high | Clé d'accès AWS |
+| SEC002 | high | Jeton GitHub |
+| SEC003 | critical | Clé privée PEM |
+| SEC004 | medium | Mot de passe, secret, token ou clé d'API à forte entropie |
+| DOCK001 | medium | Image sans tag ou en `latest` |
+| DOCK002 | medium | Image finale sans `USER` ou en root |
+| DOCK003 | high | Secret dans `ENV` ou `ARG` |
+| DOCK004 | medium | `ADD` avec une URL |
+| DOCK005 | high | `curl` ou `wget` exécuté par un shell |
+| DEP001 | selon OSV | Dépendance vulnérable |
+| DEP002 | unknown | Dépendance non vérifiable |
+
+Une gravité `unknown` est affichée mais ne fait échouer qu'avec `fail-on: low`.
+Les valeurs secrètes sont masquées (4 caractères au plus, aucun pour les clés privées et les mots de passe).
+
+Si [OSV](https://osv.dev) reste injoignable (3 essais), le résultat est « analyse incomplète »,
+jamais « aucune vulnérabilité ». Les noms et versions des dépendances sont envoyés à l'API OSV.
+
+## Exclusions
+
+Dans `.sentinelle-ignore`, une ligne par exclusion au format `RULE_ID:chemin`.
+Le chemin est relatif à la racine du dépôt et accepte les motifs glob (`*` couvre aussi les `/`).
+
+```
+# clés de test
+SEC003:tests/fixtures/*
+DOCK001:docker/*.Dockerfile
+```
+
+Le nombre de résultats ignorés est affiché.
+
+## Limites connues
+
+- Runners Linux (testé avec `ubuntu-latest`) ; `python3` 3.11 ou plus doit être en tête du `PATH`.
+- Analyse de l'état courant des fichiers, pas de l'historique Git.
+- Fichiers de plus de 1 Mo, binaires, liens symboliques, `.git`, `node_modules`, `venv`, `.venv`
+  et dossiers de cache ignorés.
+- Seuls `requirements.txt` (versions fixées avec `==`, sans suivre `-r`) et `package-lock.json`
+  `lockfileVersion` 2 ou 3 sont lus. Pas de `pyproject.toml`, `yarn.lock` ni `pnpm-lock.yaml`.
+- La détection générique de secrets produit des faux positifs et des oublis.
+- Les Dockerfile sont analysés ligne par ligne, sans interpréter les variables ni les heredocs.
+
+## Licence
+
+MIT
