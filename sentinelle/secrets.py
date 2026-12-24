@@ -36,7 +36,8 @@ def _plausible_generic(value, quoted):
     low = value.lower()
     if any(p in low for p in PLACEHOLDERS) or value[0] in "$@%=":
         return False
-    if any(c in value for c in "()[]{}"):
+    # unquoted brackets mean code (os.getenv(...)); a quoted password may hold parentheses
+    if any(c in value for c in ("[]{}" if quoted else "()[]{}")):
         return False  # code, not a literal
     if not quoted and not (re.search(r"\d", value) and re.search(r"[A-Za-z]", value)):
         return False  # bare identifier
@@ -70,6 +71,7 @@ def scan(path, text):
             value = match.group("qval") or match.group("val")
             if _plausible_generic(value, bool(match.group("qval"))):
                 findings.append(Finding(
-                    "SEC004", "high", path, number,
+                    # spaces suggest a sentence (UI label) rather than a password
+                    "SEC004", "medium" if re.search(r"\s", value) else "high", path, number,
                     f"Valeur secrète probable affectée à « {match.group('key')[:40]} »"))
     return findings

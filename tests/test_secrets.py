@@ -65,6 +65,26 @@ class SecretsTest(unittest.TestCase):
     def test_generic_password_is_high(self):
         self.assertEqual(secrets.scan("c.py", f'password = "{PWD}"\n')[0].severity, "high")
 
+    def test_quoted_value_with_spaces_is_medium(self):
+        label = "Mot de passe " + "oublié"
+        found = secrets.scan("f.py", f'password_label = "{label}"\n')
+        self.assertEqual([(f.rule_id, f.severity) for f in found], [("SEC004", "medium")])
+
+    def test_password_with_parentheses(self):
+        value = "Kq7(" + "vR2mLw9z)Tn4"
+        found = secrets.scan("f.py", f'password = "{value}"\n')
+        self.assertEqual([(f.rule_id, f.severity) for f in found], [("SEC004", "high")])
+        self.assertNotIn(value[:4], found[0].message)
+
+    def test_environment_lookups_clean(self):
+        for line in (
+            'password = os.environ["DB_PASSWORD"]',
+            'token = os.getenv("API_TOKEN")',
+            'password = getenv("DB_PASSWORD")',
+            'api_key = os.environ.get("API_KEY", "")',
+        ):
+            self.assertEqual(self.rules(line + "\n"), [], line)
+
     def test_url_credentials_detected_and_hidden(self):
         for scheme, password in (("postgres", "pass"), ("mongodb+srv", "p@ss-w0rd"), ("https", "tok")):
             url = scheme + "://user:" + password + "@host/db"

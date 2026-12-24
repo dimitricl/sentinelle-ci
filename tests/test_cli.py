@@ -91,6 +91,11 @@ class RunTest(CliBase):
         self.write("c.py", f'password = "{PWD}"\n')
         self.assertEqual(self.run_cli()[0], 1)
 
+    def test_label_with_spaces_passes_by_default(self):
+        label = "Mot de passe " + "oublié"
+        self.write("c.py", f'password_label = "{label}"\n')
+        self.assertEqual(self.run_cli()[0], 0)
+
     def test_url_credentials_in_requirements(self):
         self.write("requirements.txt", "--index-url https://u:" + PWD + "@pypi.internal/simple\n")
         self.assertEqual(self.run_cli()[0], 1)

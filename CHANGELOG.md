@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.1
+
+- SEC004 : une valeur entre guillemets contenant des espaces passe en `medium`
+  (libellés d'interface). Une phrase de passe réelle avec des espaces ne fait donc
+  plus échouer l'action par défaut.
+- SEC004 : les mots de passe entre guillemets contenant des parenthèses sont détectés.
+  Sans guillemets, ils restent ignorés pour ne pas signaler du code.
+
 ## 1.1.0
 
 **Changement de comportement** : un dépôt qui passait avec `@v1` peut maintenant échouer.

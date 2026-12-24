@@ -57,7 +57,7 @@ avec `fail-on-incomplete: true`. Le rapport et les sorties sont écrits même en
 | SEC001 | high | Clé d'accès AWS |
 | SEC002 | high | Jeton GitHub |
 | SEC003 | critical | Clé privée PEM |
-| SEC004 | high | Mot de passe, secret, token ou clé d'API à forte entropie |
+| SEC004 | high (medium si la valeur contient des espaces) | Mot de passe, secret, token ou clé d'API à forte entropie |
 | SEC005 | high | Identifiants avec mot de passe dans une URL (`schéma://utilisateur:<mot-de-passe>@hôte`) |
 | DOCK001 | medium | Image sans tag ou en `latest` |
 | DOCK002 | medium | Image finale sans `USER` ou en root |
