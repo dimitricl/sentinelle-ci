@@ -26,7 +26,7 @@ jobs:
 
 ## Capture
 
-_Capture du résumé du job : à venir._
+![Résumé du job Sentinelle CI sur le dépôt de démonstration](https://raw.githubusercontent.com/dimitricl/sentinelle-ci/main/docs/capture.png)
 
 ## Entrées
 
