@@ -4,7 +4,7 @@ import time
 import urllib.error
 import urllib.request
 
-from .models import Finding
+from .models import RANK, Finding
 
 OSV = "https://api.osv.dev"
 TIMEOUT = 10
@@ -135,6 +135,17 @@ def _query_all(unique):
     return ids
 
 
+def _dedupe(ids, details):
+    """OSV lists one flaw under several ids (GHSA, PYSEC...): keep the best rated one."""
+    kept, seen = [], set()
+    for vuln_id in sorted(ids, key=lambda i: -RANK[_severity(details.get(i) or {})]):
+        names = {vuln_id, *((details.get(vuln_id) or {}).get("aliases") or [])}
+        if not names & seen:
+            kept.append(vuln_id)
+        seen |= names
+    return kept
+
+
 def check(deps):
     """Query OSV. Return (findings, incomplete_reasons)."""
     if not deps:
@@ -153,7 +164,7 @@ def check(deps):
             reasons.append(f"détails OSV indisponibles pour {_clean(vuln_id, 40)}")
     findings = []
     for eco, name, version, path, line in deps:
-        for vuln_id in ids.get((eco, name, version), []):
+        for vuln_id in _dedupe(ids.get((eco, name, version), []), details):
             vuln = details.get(vuln_id) or {}
             summary = _clean(vuln.get("summary") or "détails indisponibles")
             findings.append(Finding(

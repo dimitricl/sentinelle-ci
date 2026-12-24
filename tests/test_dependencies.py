@@ -99,6 +99,14 @@ class CheckTest(unittest.TestCase):
         findings, _ = self.run_check(fake)
         self.assertEqual(sorted((f.severity) for f in findings), ["critical", "low"])
 
+    def test_aliases_reported_once_with_known_severity(self):
+        fake = FakeOsv({("flask", "0.12.2", None): {"vulns": [{"id": "PYSEC-1"}, {"id": "GHSA-1"}]}},
+                       {"PYSEC-1": {"aliases": ["CVE-1", "GHSA-1"]},
+                        "GHSA-1": {"aliases": ["CVE-1"], "database_specific": {"severity": "HIGH"}}})
+        findings, _ = self.run_check(fake)
+        self.assertEqual([f.severity for f in findings], ["high"])
+        self.assertIn("GHSA-1", findings[0].message)
+
     def test_same_package_in_two_files_queried_once(self):
         deps = self.DEPS[:1] + [("PyPI", "flask", "0.12.2", "sub/requirements.txt", 9)]
         fake = FakeOsv({("flask", "0.12.2", None): {"vulns": [{"id": "A"}]}}, {"A": {}})
