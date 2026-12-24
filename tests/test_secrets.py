@@ -1,0 +1,71 @@
+import unittest
+
+from sentinelle import secrets
+
+# Fake secrets are built by concatenation so that this file triggers no scanner.
+AWS = "AKI" + "A" + "ABCDEFGHIJKLMNOP"
+GH = "gh" + "p_" + "aB3dE5gH7jK9mN1pQ3sT5vW7yZ9bC1dE3fG5"
+PEM = "-----BEGIN " + "RSA PRIVATE KEY-----"
+PWD = "Zx9" + "!fake" + "NotARealOne"
+
+
+class SecretsTest(unittest.TestCase):
+    def rules(self, text):
+        return [f.rule_id for f in secrets.scan("f.txt", text)]
+
+    def test_aws_detected_and_masked(self):
+        found = secrets.scan("f.txt", f"key = {AWS}\n")
+        self.assertEqual([f.rule_id for f in found], ["SEC001"])
+        self.assertNotIn(AWS, found[0].message)
+        self.assertIn("AKIA…", found[0].message)
+
+    def test_aws_clean(self):
+        self.assertEqual(self.rules("AKIA is a prefix, key=AKIAshort\n"), [])
+
+    def test_github_detected_and_masked(self):
+        found = secrets.scan("f.txt", f"token: {GH}\n")
+        self.assertIn("SEC002", [f.rule_id for f in found])
+        for f in found:
+            self.assertNotIn(GH, f.message)
+            self.assertNotIn(GH[:8], f.message)  # at most 4 characters
+        self.assertIn("ghp_…", next(f.message for f in found if f.rule_id == "SEC002"))
+
+    def test_github_clean(self):
+        self.assertEqual(self.rules("ghp_tooshort\n"), [])
+
+    def test_pem_detected_without_value(self):
+        found = secrets.scan("k.pem", PEM + "\nMIIE...\n")
+        self.assertEqual([f.rule_id for f in found], ["SEC003"])
+        self.assertEqual(found[0].line, 1)
+
+    def test_pem_public_key_clean(self):
+        self.assertEqual(self.rules("-----BEGIN " + "PUBLIC KEY-----\n"), [])
+
+    def test_generic_detected_value_hidden(self):
+        found = secrets.scan("c.py", f'password = "{PWD}"\n')
+        self.assertEqual([f.rule_id for f in found], ["SEC004"])
+        self.assertNotIn(PWD[:4], found[0].message)
+        self.assertNotIn(PWD, found[0].message)
+
+    def test_generic_unquoted_yaml(self):
+        self.assertEqual(self.rules(f"api_key: {PWD}\n"), ["SEC004"])
+
+    def test_generic_clean_cases(self):
+        for line in (
+            'password = "changeme123"',        # placeholder
+            'password = "aaaaaaaaaaaa"',        # low entropy
+            'password = os.environ["DB_PWD"]',  # code
+            "token = get_token()",              # code
+            "password: ${DB_PASSWORD}",         # variable
+            'secret = "short"',                 # too short
+            "token = some_variable_name",       # bare identifier
+        ):
+            self.assertEqual(self.rules(line + "\n"), [], line)
+
+    def test_line_numbers(self):
+        found = secrets.scan("f", f"a\nb\nkey={AWS}\n")
+        self.assertEqual(found[0].line, 3)
+
+
+if __name__ == "__main__":
+    unittest.main()
