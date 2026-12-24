@@ -68,6 +68,35 @@ class DockerfileTest(unittest.TestCase):
         self.assertEqual(rules(GOOD + 'RUN bash -c "$(curl -fsSL https://x.org/i)"\n'), ["DOCK005"])
         self.assertEqual(rules(GOOD + "RUN curl -o /tmp/f https://x.org/f\n"), [])
 
+    def test_curl_shell_variants(self):
+        for run in (
+            "curl https://x.org/i | /bin/bash",
+            "curl https://x.org/i | /usr/bin/env bash",
+            "curl https://x.org/i | env sh",
+            "curl https://x.org/i | sudo -E bash",
+            "curl https://x.org/i | sudo -u root sh",
+            "curl https://x.org/i | sudo --preserve-env /bin/bash -s",
+            'curl "https://x.org/i?a=1&b=2" | sh',
+            "wget -qO- 'https://x.org/i;v=2' | bash",
+        ):
+            self.assertEqual(rules(GOOD + f"RUN {run}\n"), ["DOCK005"], run)
+
+    def test_curl_without_shell_pipe(self):
+        for run in (
+            "curl https://x.org/i | grep sh",
+            "curl https://x.org/i | sha256sum",
+            "curl https://x.org/i | sudo tee /etc/x.sh",
+            'curl "https://x.org/i?a&b" -o f && sh f',
+            "curl https://x.org/i -o f; cat f | sh",
+        ):
+            self.assertEqual(rules(GOOD + f"RUN {run}\n"), [], run)
+
+    def test_pwd_in_env_and_arg(self):
+        value = "hunter" + "2"
+        self.assertEqual(rules(GOOD + f"ENV DB_PWD={value}\n"), ["DOCK003"])
+        self.assertEqual(rules(GOOD + f"ARG MYSQLPWD={value}\n"), ["DOCK003"])
+        self.assertEqual(rules(GOOD + "ENV PWD=/app\nENV OLDPWD=/tmp\n"), [])
+
     def test_continued_lines_and_line_number(self):
         text = "FROM python:3.12\nUSER app\nRUN apt-get update \\\n  # comment\n  && curl https://x.org/i | sh\n"
         found = dockerfile.scan("Dockerfile", text)

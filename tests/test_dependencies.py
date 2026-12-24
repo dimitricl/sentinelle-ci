@@ -12,7 +12,7 @@ Django[argon2]==3.0.1 ; python_version > "3"  # inline
 numpy==1.26.0 \\
     --hash=sha256:abc
 -r other.txt
-git+https://user:tok@example.org/x.git
+git+https://user:tok""" + "@" + """example.org/x.git
 """
 
 

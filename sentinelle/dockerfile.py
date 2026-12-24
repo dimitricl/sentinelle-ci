@@ -3,8 +3,12 @@ import shlex
 
 from .models import Finding
 
-SECRET_NAME = re.compile(r"(?i)(password|passwd|secret|token|api[_-]?key|private[_-]?key)")
-CURL_PIPE = re.compile(r"(?i)\b(?:curl|wget)\b[^|;&]*\|\s*(?:sudo\s+)?(?:ba|z|da)?sh\b")
+SECRET_NAME = re.compile(r"(?i)(password|passwd|pwd|secret|token|api[_-]?key|private[_-]?key)")
+# bash, /bin/bash, env bash, /usr/bin/env bash
+SHELL = r"(?:(?:/usr)?/bin/)?(?:env\s+(?:(?:/usr)?/bin/)?)?(?:ba|z|da)?sh(?![\w./-])"
+SUDO = r"(?:(?:/usr)?/bin/)?sudo(?:\s+-[\w=,.-]+(?:\s+[^-\s|;&][^\s|;&]*)?)*\s+"
+QUOTED = r"""(?:"[^"]*"|'[^']*'|[^|;&"'])*"""  # a quoted URL may contain & or ;
+CURL_PIPE = re.compile(rf"(?i)\b(?:curl|wget)\b{QUOTED}\|\s*(?:{SUDO})?{SHELL}")
 CURL_SUBST = re.compile(r"(?i)\b(?:ba|z|da)?sh\s+-c\s+[\"']?\$\(\s*(?:curl|wget)\b")
 URL = re.compile(r"(?i)^https?://")
 
@@ -97,6 +101,8 @@ def scan(path, text):
             pairs = _env_pairs(args) if instruction == "ENV" else (
                 [p.split("=", 1) for p in _tokens(args) if "=" in p])
             for key, value in pairs:
+                if key in ("PWD", "OLDPWD"):  # shell working directory, not a password
+                    continue
                 if SECRET_NAME.search(key) and value and not value.startswith("$"):
                     add("DOCK003", "high", number,
                         f"Secret probable dans {instruction} « {key[:40]} »")

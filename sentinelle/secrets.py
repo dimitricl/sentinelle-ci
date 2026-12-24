@@ -14,6 +14,9 @@ GENERIC = re.compile(
     (?:(?P<q>["'])(?P<qval>[^"'\r\n]{8,})(?P=q)|(?P<val>[^\s"'#,;]{8,}))
     """
 )
+# URL carrying a user and a password before the host
+URL_CREDENTIALS = re.compile(
+    r"""(?i)\b(?P<scheme>[a-z][a-z0-9+.-]{1,30})://[^\s/:@'"?#]*:(?P<password>[^\s/'"?#]+)@[^\s/'"]""")
 PLACEHOLDERS = ("example", "changeme", "placeholder", "xxxx", "your", "dummy", "redacted", "<", "${", "{{", "%(")
 MIN_ENTROPY = 3.0
 MAX_LINE = 2000
@@ -31,7 +34,7 @@ def mask(value):
 
 def _plausible_generic(value, quoted):
     low = value.lower()
-    if any(p in low for p in PLACEHOLDERS) or value[0] in "$@%":
+    if any(p in low for p in PLACEHOLDERS) or value[0] in "$@%=":
         return False
     if any(c in value for c in "()[]{}"):
         return False  # code, not a literal
@@ -55,10 +58,18 @@ def scan(path, text):
         if PEM_KEY.search(line):
             findings.append(Finding(
                 "SEC003", "critical", path, number, "Clé privée PEM détectée"))
+        for match in URL_CREDENTIALS.finditer(line):
+            password = match.group("password")
+            # variables, templates and masks are not secrets
+            if password[0] in "${<%*" or any(p in password.lower() for p in PLACEHOLDERS):
+                continue
+            findings.append(Finding(
+                "SEC005", "high", path, number,
+                f"Identifiants avec mot de passe dans une URL ({match.group('scheme')[:20]}://)"))
         for match in GENERIC.finditer(line):
             value = match.group("qval") or match.group("val")
             if _plausible_generic(value, bool(match.group("qval"))):
                 findings.append(Finding(
-                    "SEC004", "medium", path, number,
+                    "SEC004", "high", path, number,
                     f"Valeur secrète probable affectée à « {match.group('key')[:40]} »"))
     return findings

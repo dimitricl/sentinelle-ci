@@ -62,6 +62,30 @@ class SecretsTest(unittest.TestCase):
         ):
             self.assertEqual(self.rules(line + "\n"), [], line)
 
+    def test_generic_password_is_high(self):
+        self.assertEqual(secrets.scan("c.py", f'password = "{PWD}"\n')[0].severity, "high")
+
+    def test_url_credentials_detected_and_hidden(self):
+        for scheme, password in (("postgres", "pass"), ("mongodb+srv", "p@ss-w0rd"), ("https", "tok")):
+            url = scheme + "://user:" + password + "@host/db"
+            found = secrets.scan("f", url + "\n")
+            self.assertEqual([(f.rule_id, f.severity) for f in found], [("SEC005", "high")], url)
+            self.assertNotIn(password + "@", found[0].message)
+            self.assertNotIn("user", found[0].message)
+
+    def test_url_credentials_clean(self):
+        at = "@"
+        for line in (
+            "git" + at + "github.com:org/repo.git",
+            "https://user" + at + "host/x",
+            "http://host:8080/p" + at + "x",
+            "http://localhost:3000?email=a" + at + "b.com",
+            "postgres://user:${DB_PASS}" + at + "host",
+            "postgres://user:<password>" + at + "host",
+            "postgres://user:****" + at + "host",
+        ):
+            self.assertEqual(self.rules(line + "\n"), [], line)
+
     def test_line_numbers(self):
         found = secrets.scan("f", f"a\nb\nkey={AWS}\n")
         self.assertEqual(found[0].line, 3)

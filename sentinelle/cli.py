@@ -7,7 +7,7 @@ from .models import THRESHOLDS, Scan, reaches
 
 REPORT_NAME = "sentinelle-report.json"
 DEFAULT_IGNORE = ".sentinelle-ignore"
-LOCK_NAMES = {"requirements.txt", "package-lock.json"}
+LOCK_NAMES = {"requirements.txt", "package-lock.json"}  # larger size limit
 
 
 class ConfigError(Exception):
@@ -72,7 +72,7 @@ def analyse(root, cwd, rules):
             continue
         if text is None:
             continue
-        if not is_lock:
+        if name != "package-lock.json":  # requirements.txt may hold index URLs with credentials
             scan.findings += secrets.scan(rel, text)
         if dockerfile.is_dockerfile(name):
             scan.findings += dockerfile.scan(rel, text)

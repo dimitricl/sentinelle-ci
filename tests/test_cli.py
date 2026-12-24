@@ -82,19 +82,31 @@ class RunTest(CliBase):
         self.assertEqual(self.report()["exit_code"], 1)
 
     def test_fail_on_levels(self):
-        self.write("c.py", f'password = "{PWD}"\n')  # medium
+        self.write("Dockerfile", "FROM ubuntu:latest\nUSER app\n")  # medium
         self.assertEqual(self.run_cli()[0], 0)
         self.assertEqual(self.run_cli(fail_on="medium")[0], 1)
         self.assertEqual(self.run_cli(fail_on="none")[0], 0)
 
+    def test_hardcoded_password_fails_by_default(self):
+        self.write("c.py", f'password = "{PWD}"\n')
+        self.assertEqual(self.run_cli()[0], 1)
+
+    def test_url_credentials_in_requirements(self):
+        self.write("requirements.txt", "--index-url https://u:" + PWD + "@pypi.internal/simple\n")
+        self.assertEqual(self.run_cli()[0], 1)
+        self.assertEqual([f["rule_id"] for f in self.report()["findings"]], ["SEC005"])
+
     def test_no_secret_anywhere(self):
-        self.write("a.txt", f"key={AWS}\npassword = \"{PWD}\"\n")
+        url = "postgres://admin:" + "Sup3r-Hidden" + "@db.internal/app"
+        self.write("a.txt", f"key={AWS}\npassword = \"{PWD}\"\nDB={url}\n")
         _, out = self.run_cli()
         everything = out + (self.out / "summary").read_text() + (self.out / "output").read_text() \
             + Path(self.cwd, "sentinelle-report.json").read_text()
         self.assertNotIn(AWS, everything)
         self.assertNotIn(AWS[:5], everything)
         self.assertNotIn(PWD, everything)
+        self.assertNotIn("Sup3r", everything)
+        self.assertIn("SEC005", everything)
 
     def test_ignore_file_and_count(self):
         self.write("a/c.env", f"KEY={AWS}\n")

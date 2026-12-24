@@ -57,7 +57,8 @@ avec `fail-on-incomplete: true`. Le rapport et les sorties sont écrits même en
 | SEC001 | high | Clé d'accès AWS |
 | SEC002 | high | Jeton GitHub |
 | SEC003 | critical | Clé privée PEM |
-| SEC004 | medium | Mot de passe, secret, token ou clé d'API à forte entropie |
+| SEC004 | high | Mot de passe, secret, token ou clé d'API à forte entropie |
+| SEC005 | high | Identifiants avec mot de passe dans une URL (`schéma://utilisateur:<mot-de-passe>@hôte`) |
 | DOCK001 | medium | Image sans tag ou en `latest` |
 | DOCK002 | medium | Image finale sans `USER` ou en root |
 | DOCK003 | high | Secret dans `ENV` ou `ARG` |
@@ -66,7 +67,7 @@ avec `fail-on-incomplete: true`. Le rapport et les sorties sont écrits même en
 | DEP001 | selon OSV | Dépendance vulnérable |
 | DEP002 | unknown | Dépendance non vérifiable |
 
-Une gravité `unknown` est affichée mais ne fait échouer qu'avec `fail-on: low`.
+SEC005 ignore les variables (`${...}`), les gabarits et les masques. Une gravité `unknown` est affichée mais ne fait échouer qu'avec `fail-on: low`.
 Les valeurs secrètes sont masquées (4 caractères au plus, aucun pour les clés privées et les mots de passe).
 
 Si [OSV](https://osv.dev) reste injoignable (3 essais), le résultat est « analyse incomplète »,
@@ -93,6 +94,7 @@ Le nombre de résultats ignorés est affiché.
   et dossiers de cache ignorés.
 - Seuls `requirements.txt` (versions fixées avec `==`, sans suivre `-r`) et `package-lock.json`
   `lockfileVersion` 2 ou 3 sont lus. Pas de `pyproject.toml`, `yarn.lock` ni `pnpm-lock.yaml`.
+- DOCK005 ne suit qu'un tube direct vers le shell (pas `curl … | tee f | sh`, ni un téléchargement puis une exécution).
 - La détection générique de secrets produit des faux positifs et des oublis.
 - Les Dockerfile sont analysés ligne par ligne, sans interpréter les variables ni les heredocs.
 
