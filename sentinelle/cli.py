@@ -1,5 +1,6 @@
 import fnmatch
 import os
+import re
 import sys
 
 from . import dependencies, dockerfile, files, report, secrets
@@ -7,7 +8,8 @@ from .models import THRESHOLDS, Scan, reaches
 
 REPORT_NAME = "sentinelle-report.json"
 DEFAULT_IGNORE = ".sentinelle-ignore"
-LOCK_NAMES = {"requirements.txt", "package-lock.json"}  # larger size limit
+LOCK_NAMES = {"requirements.txt", "package-lock.json", "uv.lock", "Cargo.lock"}  # larger size limit
+REQ_INCLUDE = re.compile(r"(?m)^\s*(?:-r|-e|--requirement|--editable)\b")
 
 
 class ConfigError(Exception):
@@ -60,17 +62,25 @@ def is_ignored(finding, rules):
 def analyse(root, cwd, rules):
     scan = Scan()
     deps = []
+    unchecked = {}  # dependency file -> entries that could not be checked
     for full, rel in files.walk(root, cwd):
         name = os.path.basename(rel)
         if rel == REPORT_NAME:
             continue
         is_lock = name in LOCK_NAMES
+        limit = files.MAX_LOCK_SIZE if is_lock else files.MAX_SIZE
         try:
-            text = files.read_text(full, files.MAX_LOCK_SIZE if is_lock else files.MAX_SIZE)
+            text = files.read_text(full, limit)
         except OSError:
             scan.incomplete_reasons.append("un fichier n'a pas pu être lu")
             continue
         if text is None:
+            if os.lstat(full).st_size > limit:
+                scan.too_big += 1
+            else:
+                scan.binary += 1
+            if is_lock:
+                scan.incomplete_reasons.append(f"{rel} : fichier de dépendances non lu")
             continue
         if name != "package-lock.json":  # requirements.txt may hold index URLs with credentials
             scan.findings += secrets.scan(rel, text)
@@ -80,13 +90,29 @@ def analyse(root, cwd, rules):
             found, issues = dependencies.parse_requirements(rel, text)
             deps += found
             scan.findings += issues
+            unchecked[rel] = len(issues) + len(REQ_INCLUDE.findall(text))
+        elif name in ("uv.lock", "Cargo.lock"):
+            found, skipped, error = dependencies.parse_toml_lock(rel, text)
+            deps += found
+            unchecked[rel] = skipped
+            if error:
+                scan.incomplete_reasons.append(f"{rel} : {error}")
         elif name == "package-lock.json":
             found, issues, error = dependencies.parse_package_lock(rel, text)
             deps += found
             scan.findings += issues
+            unchecked[rel] = len(issues)
             if error:
                 scan.incomplete_reasons.append(f"{rel} : {error}")
-    found, reasons = dependencies.check(deps)
+    stats = {}
+    found, reasons = dependencies.check(deps, stats)
+    scan.verified = stats.get("verified", 0)
+    scan.unverifiable = sum(unchecked.values())
+    # A folder whose dependency files yield no version at all was not checked.
+    covered = {os.path.dirname(d[3]) for d in deps}
+    scan.incomplete_reasons += [
+        f"{rel} : aucune version vérifiable"
+        for rel, count in unchecked.items() if count and os.path.dirname(rel) not in covered]
     scan.findings += found
     scan.incomplete_reasons += list(dict.fromkeys(reasons))
     kept = [f for f in scan.findings if not is_ignored(f, rules)]

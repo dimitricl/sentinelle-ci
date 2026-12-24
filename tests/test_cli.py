@@ -151,6 +151,46 @@ class RunTest(CliBase):
         self.assertEqual(sorted(f["rule_id"] for f in self.report()["findings"]), ["DOCK001", "DOCK002"])
 
 
+class CoverageTest(CliBase):
+    def summary(self):
+        return (self.out / "summary").read_text()
+
+    def test_no_version_verified_is_incomplete(self):
+        self.write("requirements.txt", "flask>=2\n-r base.txt\n")
+        code, _ = self.run_cli()
+        self.assertEqual(code, 0)
+        self.assertTrue(self.report()["incomplete"])
+        self.assertIn("requirements.txt : aucune version vérifiable", self.summary())
+        self.assertEqual(self.run_cli(fail_on_incomplete="true")[0], 2)
+
+    def test_lock_in_same_folder_covers_unpinned_requirements(self):
+        self.write("requirements.txt", "flask>=2\n")
+        self.write("uv.lock", '[[package]]\nname = "flask"\nversion = "3.0.0"\n'
+                              'source = { registry = "https://pypi.org/simple" }\n')
+        self.run_cli()
+        self.assertFalse(self.report()["incomplete"])
+
+    def test_lock_in_other_folder_does_not_cover(self):
+        self.write("api/requirements.txt", "flask>=2\n")
+        self.write("web/requirements.txt", "flask==3.0.0\n")
+        self.run_cli()
+        self.assertEqual(self.report()["incomplete_reasons"], ["api/requirements.txt : aucune version vérifiable"])
+
+    def test_nothing_declared_is_complete(self):
+        self.write("requirements.txt", "# empty\n")
+        self.write("Cargo.lock", '[[package]]\nname = "app"\nversion = "0.1.0"\n')
+        self.run_cli()
+        self.assertFalse(self.report()["incomplete"])
+
+    def test_summary_counts(self):
+        self.write("requirements.txt", "flask==3.0.0\nrequests>=2\n")
+        Path(self.cwd, "img.bin").write_bytes(b"a\0b")
+        Path(self.cwd, "big.txt").write_text("a" * 1_000_001)
+        self.run_cli()
+        self.assertIn("Dépendances : 1 vérifiée(s), 1 non vérifiable(s). "
+                      "Fichiers non analysés : 1 trop gros, 1 binaire(s).", self.summary())
+
+
 class OsvOutageTest(CliBase):
     def setUp(self):
         super().setUp()

@@ -85,6 +85,39 @@ class SecretsTest(unittest.TestCase):
         ):
             self.assertEqual(self.rules(line + "\n"), [], line)
 
+    def test_secret_names_are_whole_words(self):
+        for key in ("auth_token", "accessToken", "apiKey", "APIKey", "x-api-key", "DB_PASSWORD", "app.secret"):
+            self.assertEqual(self.rules(f'{key} = "{PWD}"\n'), ["SEC004"], key)
+        for key in ("tokenizer", "tokenizer_class", "TOKENIZER", "secretary", "max_tokens"):
+            self.assertEqual(self.rules(f'{key} = "{PWD}"\n'), [], key)
+
+    def test_public_key_token_excluded(self):
+        value = "0f3a9c7e" + "51b2d864"
+        for key in ("publicKeyToken", "PublicKeyToken", "public_key_token"):
+            self.assertEqual(self.rules(f'{key}="{value}"\n'), [], key)
+
+    def test_pem_header_alone_ignored(self):
+        for text in (
+            PEM + "\n",
+            f"check 'private key refused' 400 \"$(keys '{PEM}')\"\ncheck 'their names are kept' 1\n",
+            f'HEADER = "{PEM}"\nprint("nothing")\n',
+        ):
+            self.assertEqual(self.rules(text), [], text)
+
+    def test_pem_body_forms(self):
+        body = "b3BlbnNzaC1rZXkt" + "djEAAAAABG5vbmUAAAAEbm9uZQ"
+        der = "MHcCAQEE" + "IAbcdEfgh"
+        for text in (
+            f"{PEM}\n{body}\n",
+            f"{PEM}\n{der}\n",
+            f"{PEM}\nProc-Type: 4,ENCRYPTED\nDEK-Info: AES-128-CBC,AB12\n\n{body}\n",
+            '{"private_key": "' + PEM + "\\n" + der + '\\n"}',
+            f'k = "{PEM}\\r\\n" +\n    "{der}"\n',
+            f"key: |\n  {PEM}\n  {body}\n",
+        ):
+            found = secrets.scan("f", text)
+            self.assertEqual([f.rule_id for f in found], ["SEC003"], text)
+
     def test_url_credentials_detected_and_hidden(self):
         for scheme, password in (("postgres", "pass"), ("mongodb+srv", "p@ss-w0rd"), ("https", "tok")):
             url = scheme + "://user:" + password + "@host/db"

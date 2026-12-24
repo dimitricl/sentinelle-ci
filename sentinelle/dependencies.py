@@ -1,6 +1,7 @@
 import json
 import re
 import time
+import tomllib
 import urllib.error
 import urllib.request
 
@@ -90,21 +91,74 @@ def parse_package_lock(path, text):
         match = re.match(r'^\s*("(?:[^"\\]|\\.)*")\s*:\s*\{', line)
         if match:
             lines.setdefault(json.loads(match.group(1)), number)
+    declared = set()
+    for key, entry in packages.items():  # root and workspaces declare the direct dependencies
+        if "node_modules/" not in key and isinstance(entry, dict):
+            for field in ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies"):
+                declared.update(entry.get(field) or ())
     for key, entry in packages.items():
         if not key or not isinstance(entry, dict) or entry.get("link"):
             continue
         version = entry.get("version")
         name = entry.get("name") or key.rsplit("node_modules/", 1)[-1]
         if isinstance(version, str) and name:
-            deps.append(("npm", name, version, path, lines.get(key, 1)))
+            local_name = key.removeprefix("node_modules/")
+            direct = key.startswith("node_modules/") and local_name in declared
+            note = (" (dev)" if entry.get("dev") else "") + ("" if direct or "node_modules/" not in key else " (indirecte)")
+            deps.append(("npm", name, version, path, lines.get(key, 1), note))
     return deps, findings, None
+
+
+def parse_toml_lock(path, text):
+    """uv.lock and Cargo.lock. Return (deps, unverifiable count, error)."""
+    try:
+        packages = tomllib.loads(text).get("package", [])
+        lines, waiting = [], False
+        for number, line in enumerate(text.splitlines(), 1):
+            if line.strip() == "[[package]]":
+                waiting = True
+            elif waiting and line.startswith("name ="):
+                lines.append(number)
+                waiting = False
+        deps, unverifiable = [], 0
+        for index, package in enumerate(packages):
+            source = package.get("source")
+            if path.endswith("uv.lock"):
+                ecosystem, registry = "PyPI", "registry" in source
+                local = bool({"editable", "virtual", "directory", "path"} & set(source))
+            else:
+                ecosystem, source = "crates.io", source or "path+"  # no source: workspace member
+                registry = source in ("registry+https://github.com/rust-lang/crates.io-index",
+                                      "sparse+https://index.crates.io/")
+                local = source.startswith("path+")
+            if local:
+                continue
+            if registry and isinstance(package.get("version"), str):
+                deps.append((ecosystem, str(package["name"]), package["version"], path,
+                             lines[index] if index < len(lines) else 1))
+            else:
+                unverifiable += 1  # git, URL or alternative registry
+    except (tomllib.TOMLDecodeError, AttributeError, TypeError, KeyError):
+        return [], 0, "lockfile illisible"
+    return deps, unverifiable, None
 
 
 def _clean(text, limit=160):
     return re.sub(r"[\x00-\x1f\x7f]+|\s+", " ", str(text)).strip()[:limit]
 
 
+def _informational(vuln):
+    """RustSec marks notices such as "unmaintained" that are not vulnerabilities."""
+    for affected in vuln.get("affected") or []:
+        kind = (affected.get("database_specific") or {}).get("informational")
+        if kind:
+            return _clean(kind, 30)
+    return None
+
+
 def _severity(vuln):
+    if _informational(vuln):
+        return "low"
     raw = (vuln.get("database_specific") or {}).get("severity")
     return SEVERITY_MAP.get(str(raw).upper(), "unknown")
 
@@ -146,15 +200,17 @@ def _dedupe(ids, details):
     return kept
 
 
-def check(deps):
-    """Query OSV. Return (findings, incomplete_reasons)."""
+def check(deps, stats=None):
+    """Query OSV. Return (findings, incomplete_reasons). stats receives the verified count."""
     if not deps:
         return [], []
-    unique = sorted({(e, n, v) for e, n, v, _, _ in deps})
+    unique = sorted({(e, n, v) for e, n, v, *_ in deps})
     try:
         ids = _query_all(unique)
     except (OsvError, KeyError, TypeError, AttributeError) as error:
         return [], [f"OSV injoignable ou réponse invalide ({type(error).__name__})"]
+    if stats is not None:
+        stats["verified"] = len(unique)
     details, reasons = {}, []
     for vuln_id in sorted({i for found in ids.values() for i in found}):
         try:
@@ -163,11 +219,13 @@ def check(deps):
             details[vuln_id] = None
             reasons.append(f"détails OSV indisponibles pour {_clean(vuln_id, 40)}")
     findings = []
-    for eco, name, version, path, line in deps:
+    for eco, name, version, path, line, *note in deps:
         for vuln_id in _dedupe(ids.get((eco, name, version), []), details):
             vuln = details.get(vuln_id) or {}
             summary = _clean(vuln.get("summary") or "détails indisponibles")
+            kind = _informational(vuln)
             findings.append(Finding(
                 "DEP001", _severity(vuln), path, line,
-                f"{_clean(name, 60)} {_clean(version, 30)} : {_clean(vuln_id, 40)} — {summary}"))
+                f"{_clean(name, 60)} {_clean(version, 30)}{''.join(note)} : {_clean(vuln_id, 40)} — {summary}"
+                + (f" (information : {kind})" if kind else "")))
     return findings, reasons

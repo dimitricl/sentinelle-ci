@@ -17,6 +17,12 @@ GENERIC = re.compile(
 # URL carrying a user and a password before the host
 URL_CREDENTIALS = re.compile(
     r"""(?i)\b(?P<scheme>[a-z][a-z0-9+.-]{1,30})://[^\s/:@'"?#]*:(?P<password>[^\s/'"?#]+)@[^\s/'"]""")
+# first line of a key body: DER start (MIIE, MHcC, MC4C...) or a long base64 run (OpenSSH, PGP)
+PEM_BODY = re.compile(r"M[A-P][A-Za-z0-9+/]{2}|[A-Za-z0-9+/]{40}")
+PEM_HEADER = re.compile(r"[A-Za-z][A-Za-z0-9-]*: ")  # Proc-Type:, DEK-Info:, Version:
+ESCAPED_NEWLINE = re.compile(r"(?:\\+r)?\\+n")
+SECRET_WORDS = {"password", "passwd", "pwd", "secret", "token", "apikey"}
+KEY_WORD = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+")
 PLACEHOLDERS = ("example", "changeme", "placeholder", "xxxx", "your", "dummy", "redacted", "<", "${", "{{", "%(")
 MIN_ENTROPY = 3.0
 MAX_LINE = 2000
@@ -30,6 +36,26 @@ def entropy(value):
 def mask(value):
     """At most the first 4 characters; callers pass nothing for values that must stay hidden."""
     return value[:4] + "…"
+
+
+def _secret_name(key):
+    """Compare whole words: auth_token and apiKey match, tokenizer does not."""
+    words = [w.lower() for part in re.split(r"[_.\-]", key) for w in KEY_WORD.findall(part)]
+    if "publickeytoken" in "".join(words):  # public identifier of .NET/Windows assemblies
+        return False
+    return bool(SECRET_WORDS.intersection(words)) or ("api", "key") in zip(words, words[1:])
+
+
+def _has_key_body(lines, index, end):
+    """True if base64 follows the header, on the same line (\\n escaped) or below."""
+    segments = ESCAPED_NEWLINE.split(lines[index][end:MAX_LINE])
+    for line in lines[index + 1:index + 8]:
+        segments += ESCAPED_NEWLINE.split(line[:MAX_LINE])
+    for segment in segments:
+        segment = segment.strip(" \t\"'`,+\\")
+        if segment and not PEM_HEADER.match(segment):
+            return bool(PEM_BODY.match(segment))
+    return False
 
 
 def _plausible_generic(value, quoted):
@@ -46,7 +72,8 @@ def _plausible_generic(value, quoted):
 
 def scan(path, text):
     findings = []
-    for number, line in enumerate(text.splitlines(), 1):
+    lines = text.splitlines()
+    for number, line in enumerate(lines, 1):
         line = line[:MAX_LINE]
         for match in AWS_KEY.finditer(line):
             findings.append(Finding(
@@ -56,7 +83,7 @@ def scan(path, text):
             findings.append(Finding(
                 "SEC002", "high", path, number,
                 f"Jeton GitHub détecté ({mask(match.group())})"))
-        if PEM_KEY.search(line):
+        if any(_has_key_body(lines, number - 1, m.end()) for m in PEM_KEY.finditer(line)):
             findings.append(Finding(
                 "SEC003", "critical", path, number, "Clé privée PEM détectée"))
         for match in URL_CREDENTIALS.finditer(line):
@@ -69,7 +96,7 @@ def scan(path, text):
                 f"Identifiants avec mot de passe dans une URL ({match.group('scheme')[:20]}://)"))
         for match in GENERIC.finditer(line):
             value = match.group("qval") or match.group("val")
-            if _plausible_generic(value, bool(match.group("qval"))):
+            if _secret_name(match.group("key")) and _plausible_generic(value, bool(match.group("qval"))):
                 findings.append(Finding(
                     # spaces suggest a sentence (UI label) rather than a password
                     "SEC004", "medium" if re.search(r"\s", value) else "high", path, number,

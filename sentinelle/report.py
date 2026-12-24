@@ -42,6 +42,8 @@ def markdown(scan, fail_on, exit_code, errors=()):
         lines += ["⚠️ **Analyse incomplète** : " + _cell("; ".join(scan.incomplete_reasons)), ""]
     lines.append(f"{len(findings)} résultat(s), {scan.ignored} ignoré(s), seuil d'échec : `{fail_on}`, "
                  f"code de sortie : {exit_code}.")
+    lines += ["", f"Dépendances : {scan.verified} vérifiée(s), {scan.unverifiable} non vérifiable(s). "
+                  f"Fichiers non analysés : {scan.too_big} trop gros, {scan.binary} binaire(s)."]
     if findings:
         lines += ["", "| Gravité | Règle | Fichier | Ligne | Message |", "|---|---|---|---|---|"]
         for f in findings[:MAX_ROWS]:
@@ -64,6 +66,10 @@ def write_json(path, scan, fail_on, exit_code, errors=()):
         "incomplete_reasons": scan.incomplete_reasons,
         "errors": list(errors),
         "ignored": scan.ignored,
+        "dependencies_verified": scan.verified,
+        "dependencies_unverifiable": scan.unverifiable,
+        "files_too_big": scan.too_big,
+        "files_binary": scan.binary,
         "findings": [vars(f) for f in ordered(scan.findings)],
     }
     with open(path, "w", encoding="utf-8") as handle:

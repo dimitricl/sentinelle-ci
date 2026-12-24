@@ -56,15 +56,15 @@ avec `fail-on-incomplete: true`. Le rapport et les sorties sont écrits même en
 |---|---|---|
 | SEC001 | high | Clé d'accès AWS |
 | SEC002 | high | Jeton GitHub |
-| SEC003 | critical | Clé privée PEM |
-| SEC004 | high (medium si la valeur contient des espaces) | Mot de passe, secret, token ou clé d'API à forte entropie |
+| SEC003 | critical | Clé privée PEM (en-tête suivi d'un corps base64) |
+| SEC004 | high (medium si la valeur contient des espaces) | Valeur à forte entropie dont le nom de variable contient le mot password, passwd, pwd, secret, token ou apiKey |
 | SEC005 | high | Identifiants avec mot de passe dans une URL (`schéma://utilisateur:<mot-de-passe>@hôte`) |
 | DOCK001 | medium | Image sans tag ou en `latest` |
 | DOCK002 | medium | Image finale sans `USER` ou en root |
 | DOCK003 | high | Secret dans `ENV` ou `ARG` |
 | DOCK004 | medium | `ADD` avec une URL |
 | DOCK005 | high | `curl` ou `wget` exécuté par un shell |
-| DEP001 | selon OSV | Dépendance vulnérable |
+| DEP001 | selon OSV ; `low` pour un avis d'information RustSec | Dépendance vulnérable ; npm : mention `(dev)` et `(indirecte)` |
 | DEP002 | unknown | Dépendance non vérifiable |
 
 SEC005 ignore les variables (`${...}`), les gabarits et les masques. Une gravité `unknown` est affichée mais ne fait échouer qu'avec `fail-on: low`.
@@ -86,14 +86,28 @@ DOCK001:docker/*.Dockerfile
 
 Le nombre de résultats ignorés est affiché.
 
+## Faux identifiants de test
+
+Les fichiers de test ne sont pas exclus automatiquement : un vrai secret peut s'y trouver.
+Après vérification, excluez la règle pour le fichier concerné seulement, dans `.sentinelle-ignore` :
+
+```
+# identifiants factices des tests
+SEC005:tests/test_login.py
+```
+
 ## Limites connues
 
 - Runners Linux (testé avec `ubuntu-latest`) ; `python3` 3.11 ou plus doit être en tête du `PATH`.
 - Analyse de l'état courant des fichiers, pas de l'historique Git.
 - Fichiers de plus de 1 Mo, binaires, liens symboliques, `.git`, `node_modules`, `venv`, `.venv`
   et dossiers de cache ignorés.
-- Seuls `requirements.txt` (versions fixées avec `==`, sans suivre `-r`) et `package-lock.json`
-  `lockfileVersion` 2 ou 3 sont lus. Pas de `pyproject.toml`, `yarn.lock` ni `pnpm-lock.yaml`.
+- Fichiers de dépendances lus : `requirements.txt` (versions fixées avec `==`, sans suivre `-r`),
+  `package-lock.json` (`lockfileVersion` 2 ou 3), `uv.lock` et `Cargo.lock`. Pas de `pyproject.toml`,
+  `yarn.lock` ni `pnpm-lock.yaml`. Les dépendances Git, URL ou de registre Cargo privé ne sont pas vérifiées.
+- L'analyse est déclarée incomplète si les fichiers de dépendances d'un dossier ne donnent aucune version vérifiable.
+- Certains avis RustSec n'ont pas de gravité exploitable : ils s'affichent en `unknown`.
+- Les noms sont comparés mot par mot : un mot collé (`dbpassword`) ou au pluriel (`tokens`) n'est pas détecté.
 - DOCK005 ne suit qu'un tube direct vers le shell (pas `curl … | tee f | sh`, ni un téléchargement puis une exécution).
 - La détection générique de secrets produit des faux positifs et des oublis.
 - Les Dockerfile sont analysés ligne par ligne, sans interpréter les variables ni les heredocs.

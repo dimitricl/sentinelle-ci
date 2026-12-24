@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.2.0
+
+**Changements de comportement**
+
+- Lecture de `uv.lock` et `Cargo.lock` : de nouvelles alertes DEP001 peuvent faire échouer `@v1`.
+- L'analyse peut désormais être incomplète faute de version vérifiable (code 2 avec `fail-on-incomplete`).
+- SEC004 compare des mots entiers : « tokenizer » et `PublicKeyToken` ne sont plus signalés,
+  mais un mot collé ou au pluriel ne l'est plus non plus.
+- SEC003 exige un corps base64 après l'en-tête ; un en-tête seul est ignoré.
+
+**Ajouts**
+
+- Avis d'information RustSec en `low`, marqués « information ».
+- npm : mention `(dev)` et `(indirecte)`.
+- Résumé : dépendances vérifiées et non vérifiables, fichiers non analysés.
+
 ## 1.1.1
 
 - SEC004 : une valeur entre guillemets contenant des espaces passe en `medium`

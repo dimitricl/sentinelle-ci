@@ -31,6 +31,10 @@ class Scan:
     findings: list = field(default_factory=list)
     incomplete_reasons: list = field(default_factory=list)
     ignored: int = 0
+    verified: int = 0       # dependency versions checked against OSV
+    unverifiable: int = 0   # dependency entries that could not be checked
+    too_big: int = 0
+    binary: int = 0
 
     @property
     def incomplete(self):

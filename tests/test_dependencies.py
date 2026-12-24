@@ -68,6 +68,89 @@ class ParseTest(unittest.TestCase):
         self.assertIsNotNone(dep.parse_package_lock("p", "{not json")[2])
 
 
+UV_LOCK = """version = 1
+
+[[package]]
+name = "app"
+version = "0.1.0"
+source = { virtual = "." }
+
+[[package]]
+name = "flask"
+version = "0.12.2"
+source = { registry = "https://pypi.org/simple" }
+
+[[package]]
+name = "fromgit"
+version = "1.0"
+source = { git = "https://example.org/x.git" }
+"""
+
+CARGO_LOCK = """version = 3
+
+[[package]]
+name = "app"
+version = "0.1.0"
+
+[[package]]
+name = "serde"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+
+[[package]]
+name = "private"
+version = "2.0.0"
+source = "registry+https://crates.example.org/index"
+"""
+
+
+class TomlLockTest(unittest.TestCase):
+    def test_uv_lock(self):
+        self.assertEqual(dep.parse_toml_lock("uv.lock", UV_LOCK),
+                         ([("PyPI", "flask", "0.12.2", "uv.lock", 9)], 1, None))
+
+    def test_cargo_lock(self):
+        self.assertEqual(dep.parse_toml_lock("a/Cargo.lock", CARGO_LOCK),
+                         ([("crates.io", "serde", "1.0.0", "a/Cargo.lock", 8)], 1, None))
+
+    def test_invalid_lock(self):
+        self.assertIsNotNone(dep.parse_toml_lock("uv.lock", "[[package")[2])
+
+
+class NpmNoteTest(unittest.TestCase):
+    def test_dev_and_indirect(self):
+        text = lock(packages={
+            "": {"dependencies": {"react": "1"}, "devDependencies": {"eslint": "1"}},
+            "node_modules/react": {"version": "1.0.0"},
+            "node_modules/eslint": {"version": "1.0.0", "dev": True},
+            "node_modules/cross-spawn": {"version": "1.0.0", "dev": True},
+            "node_modules/loose": {"version": "1.0.0"},
+            "node_modules/a/node_modules/react": {"version": "2.0.0"},
+        })
+        notes = [(d[1], d[5]) for d in dep.parse_package_lock("package-lock.json", text)[0]]
+        self.assertEqual(notes, [("react", ""), ("eslint", " (dev)"), ("cross-spawn", " (dev) (indirecte)"),
+                                 ("loose", " (indirecte)"), ("react", " (indirecte)")])
+
+    def test_note_shown_and_severity_unchanged(self):
+        fake = FakeOsv({("x", "1.0.0", None): {"vulns": [{"id": "A"}]}},
+                       {"A": {"database_specific": {"severity": "HIGH"}}})
+        with mock.patch.object(dep, "http_json", fake):
+            found, _ = dep.check([("npm", "x", "1.0.0", "package-lock.json", 1, " (dev) (indirecte)")])
+        self.assertIn("x 1.0.0 (dev) (indirecte) : A", found[0].message)
+        self.assertEqual(found[0].severity, "high")
+
+
+class InformationalTest(unittest.TestCase):
+    def test_rustsec_notice_is_low_and_marked(self):
+        notice = {"summary": "crate is unmaintained",
+                  "affected": [{"database_specific": {"informational": "unmaintained"}}]}
+        fake = FakeOsv({("old", "1.0.0", None): {"vulns": [{"id": "RUSTSEC-X"}]}}, {"RUSTSEC-X": notice})
+        with mock.patch.object(dep, "http_json", fake):
+            found, _ = dep.check([("crates.io", "old", "1.0.0", "Cargo.lock", 1)])
+        self.assertEqual(found[0].severity, "low")
+        self.assertIn("(information : unmaintained)", found[0].message)
+
+
 class CheckTest(unittest.TestCase):
     DEPS = [("PyPI", "flask", "0.12.2", "requirements.txt", 2),
             ("PyPI", "safe", "1.0.0", "requirements.txt", 3)]
