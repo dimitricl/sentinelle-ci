@@ -32,12 +32,11 @@ class FilesTest(unittest.TestCase):
         (self.root / "real.txt").write_text("a")
         self.assertEqual(self.rels(), ["real.txt"])
 
-    def test_read_text_symlink_refused(self):
+    def test_read_text_symlink_ignored(self):
         target = self.root / "t.txt"
         target.write_text("a")
         os.symlink(target, self.root / "l.txt")
-        with self.assertRaises(OSError):
-            files.read_text(str(self.root / "l.txt"))
+        self.assertIsNone(files.read_text(str(self.root / "l.txt")))
 
     def test_big_and_binary_skipped(self):
         (self.root / "big.txt").write_bytes(b"a" * (files.MAX_SIZE + 1))
