@@ -91,6 +91,16 @@ class SecretsTest(unittest.TestCase):
         for key in ("tokenizer", "tokenizer_class", "TOKENIZER", "secretary", "max_tokens"):
             self.assertEqual(self.rules(f'{key} = "{PWD}"\n'), [], key)
 
+    def test_glued_secret_names(self):
+        for key in ("PGPASSWORD", "dbpassword", "DBPassword", "mypassword1", "passwords", "secretkey",
+                    "authtoken", "auth_token", "accessToken", "apiKey", "DB_PWD"):
+            self.assertEqual(self.rules(f'{key} = "{PWD}"\n'), ["SEC004"], key)
+
+    def test_lookalike_names_ignored(self):
+        for key in ("tokenizer", "TOKENIZER_PATH", "detokenizer", "special_tokens", "max_tokens",
+                    "tokenization", "PublicKeyToken", "secretary", "passwordless"):
+            self.assertEqual(self.rules(f'{key} = "{PWD}"\n'), [], key)
+
     def test_public_key_token_excluded(self):
         value = "0f3a9c7e" + "51b2d864"
         for key in ("publicKeyToken", "PublicKeyToken", "public_key_token"):

@@ -107,7 +107,8 @@ SEC005:tests/test_login.py
   `yarn.lock` ni `pnpm-lock.yaml`. Les dépendances Git, URL ou de registre Cargo privé ne sont pas vérifiées.
 - L'analyse est déclarée incomplète si les fichiers de dépendances d'un dossier ne donnent aucune version vérifiable.
 - Certains avis RustSec n'ont pas de gravité exploitable : ils s'affichent en `unknown`.
-- Les noms sont comparés mot par mot : un mot collé (`dbpassword`) ou au pluriel (`tokens`) n'est pas détecté.
+- SEC004 lit le nom mot par mot : les noms collés (`dbpassword`, `authtoken`) sont détectés,
+  mais pas le pluriel `tokens`, pour ne pas signaler les compteurs.
 - Les résultats comptent une alerte par faille, et non par paquet : un paquet peut en avoir des dizaines.
 - « Analyse incomplète » s'évalue par dossier : une version vérifiée dans un dossier couvre ses autres
   fichiers de dépendances, même non figés.

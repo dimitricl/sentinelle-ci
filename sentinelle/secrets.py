@@ -21,7 +21,8 @@ URL_CREDENTIALS = re.compile(
 PEM_BODY = re.compile(r"M[A-P][A-Za-z0-9+/]{2}|[A-Za-z0-9+/]{40}")
 PEM_HEADER = re.compile(r"[A-Za-z][A-Za-z0-9-]*: ")  # Proc-Type:, DEK-Info:, Version:
 ESCAPED_NEWLINE = re.compile(r"(?:\\+r)?\\+n")
-SECRET_WORDS = {"password", "passwd", "pwd", "secret", "token", "apikey"}
+SECRET_WORD = re.compile(
+    r".*(?:password|passwd|pwd|secret|apikey)s?|.*token|secretkey")
 KEY_WORD = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+")
 PLACEHOLDERS = ("example", "changeme", "placeholder", "xxxx", "your", "dummy", "redacted", "<", "${", "{{", "%(")
 MIN_ENTROPY = 3.0
@@ -39,11 +40,11 @@ def mask(value):
 
 
 def _secret_name(key):
-    """Compare whole words: auth_token and apiKey match, tokenizer does not."""
+    """Test each word of the name: authtoken and apiKey match, tokenizer does not."""
     words = [w.lower() for part in re.split(r"[_.\-]", key) for w in KEY_WORD.findall(part)]
     if "publickeytoken" in "".join(words):  # public identifier of .NET/Windows assemblies
         return False
-    return bool(SECRET_WORDS.intersection(words)) or ("api", "key") in zip(words, words[1:])
+    return any(SECRET_WORD.fullmatch(w) for w in words) or ("api", "key") in zip(words, words[1:])
 
 
 def _has_key_body(lines, index, end):

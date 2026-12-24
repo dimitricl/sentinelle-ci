@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.1
+
+- Correction d'une régression de la 1.2.0 : SEC004 détecte de nouveau les noms collés
+  (`PGPASSWORD`, `dbpassword`, `secretkey`, `authtoken`). « tokenizer », « max_tokens »
+  et `PublicKeyToken` restent ignorés.
+
 ## 1.2.0
 
 **Changements de comportement**
