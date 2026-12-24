@@ -24,7 +24,9 @@ jobs:
           fail-on: high
 ```
 
-<!-- Emplacement pour une capture : résumé du job (docs/capture.png) -->
+## Capture
+
+_Capture du résumé du job : à venir._
 
 ## Entrées
 
